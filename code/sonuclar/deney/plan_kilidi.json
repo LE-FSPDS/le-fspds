@@ -1,0 +1,23 @@
+{
+  "zaman": "2026-12-19T12:15:32",
+  "surum": "1.0.0",
+  "plan": {
+    "analiz_plani.py": "ef63592f72da9c7381d4fd3da49b834e140d7cbdec9642d14774ca958fa1701b"
+  },
+  "algoritma": {
+    "ortak.py": "62e26bc84657909afb7788a904bf431e4362ebe26c527fdbaf0228a068570206",
+    "ornek.py": "1578061b9d6aa66aea46e1bdf9c445e3a11441a71913979b28c2fe147609e432",
+    "cizelge.py": "484eb571955aae5b934d65bd5ed19c73cfa857673e54ac237423320bd4e7e915",
+    "sevkiyat.py": "6866551eb8710e4c69006a37c3501dd3a5c455f3c97b082e05cb5643ddc354e0",
+    "amac.py": "ec29aef41348ebd6ff09c02498c36a3f73d1667fc84bd47f5303499bbed9dc0a",
+    "cekirdek.py": "bb08dc56e3aafea941fd21be87889fb813dd368f0a713020dc077ae226d9e6f6",
+    "hiz.py": "31ee8042e940e42d0c0d7bb90f0470f5ad9cc3297e039a6db312dc8371ba06e5",
+    "butce.py": "13dde6c840813e336442e6a6dac3ff7d7b2a4bd316d7f58bf006ea22bd538c70",
+    "referans.py": "294ba8c38a0543566eeacbc5f765c564addf787a5bd342e7e7f1d3bc65ecc002",
+    "kurallar.py": "f57650289f8b625a82e9e6065ac274e2d874191eeb0a41d46b69c862738b623a",
+    "qogrenme.py": "7d4b18cb9c377e5c0431a80b599d77b9b93af8a12b808ad1c772f43b9e9f69b9",
+    "simulasyon.py": "0d61c269c0307efaccead5aee400ad5b09eb1b24ba2de76925527c4de55630d5",
+    "tabu.py": "e009f601749f34f20099ae4332fdd954cba0558514368346935a7c3b72f08b89",
+    "yontemler.py": "8a4d360652237223fbe920bbc69744e22324f5091acee2fc8e4aa8e223220b6f"
+  }
+}
