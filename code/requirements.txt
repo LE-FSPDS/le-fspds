@@ -1,0 +1,11 @@
+# Versions used in the runs of the experiment (Python 3.11.5, Anaconda distribution).
+# Installation: python -m pip install -r requirements.txt
+numpy==1.24.3
+scipy==1.11.1
+pandas==2.0.3
+statsmodels==0.14.0
+numba==0.57.1        # optional: without it, the same code runs in pure Python, more slowly but with the same results
+openpyxl==3.0.10
+XlsxWriter==3.3.4
+matplotlib==3.7.2
+pytest==7.4.0
