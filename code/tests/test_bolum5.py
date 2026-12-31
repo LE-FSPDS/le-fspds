@@ -114,7 +114,7 @@ def test_acgozlu_tur(d, metin):
 
 
 def test_sekillerde_tarama_deseni_kalmaz(tmp_path):
-    """Word displays the SVG <pattern> fill at low resolution; the hatching must have been converted to lines."""
+    """Word displays the SVG <pattern> fill at low resolution; the figures must not contain any."""
     plt = b5._hazirla()
     for no, f in ((5, b5.sekil_5), (8, b5.sekil_8)):
         yol, = b5.kaydet(plt, f(plt), no, str(tmp_path), ("svg",))
@@ -333,6 +333,20 @@ def test_sekil_6_guven_araligi(d):
     a, b, ea, eb = b5.veri_6()
     assert (ea > 0).all().all() and (eb > 0).all().all() and a.shape == ea.shape and b.shape == eb.shape
     assert b.loc[("ODP", 0.04), "SIM"] > b.loc[("ODP", 0.3), "SIM"] and b.loc[("FFFAVA", 0.04), "TA"] < b.loc[("FFFAVA", 0.3), "TA"]
+
+
+def test_sekil_5_ve_8_ortalama_ve_aralik(d):
+    """Mean and 95% confidence interval marked in the violins: rebuilt from the processing-time matrix averages (27; at a fixed number of orders 9)."""
+    from scipy import stats
+    t = b5.veri_5()
+    ort, yari = b5.matris_araligi(t, ["politika"], list(b5.SIRA))
+    a = b5.veri_8()[0]
+    o8, y8 = b5.matris_araligi(a.assign(beta=a["beta"].round(2)), ["beta", "N", "n"], "kazanc")
+    assert ort.shape == yari.shape == (2, 11) and len(o8) == len(y8) == 18
+    v = [(t[t["politika"] == p].groupby(["N", "M", "tekrar"])[y].mean(), ort.loc[p, y], yari.loc[p, y], 27) for p in b5.POLITIKA for y in b5.SIRA]
+    v += [(a[np.isclose(a["beta"], k[0]) & (a["N"] == k[1]) & (a["n"] == k[2])].groupby(["M", "tekrar"])["kazanc"].mean(), o8[k], y8[k], 9) for k in o8.index]
+    for m, o, y, n in v:
+        assert len(m) == n and stats.t.interval(0.95, n - 1, m.mean(), stats.sem(m)) == pytest.approx((o - y, o + y))
 
 
 def test_sekil_s1_ana_etkiler(d):

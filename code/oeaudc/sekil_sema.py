@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import os
 
-from .bolum5 import ACIK, GRI, KOYU, MAVI, METIN, MOR, SEKIL, TURUNCU, YESIL, _hazirla, kaydet
+from .bolum5 import METIN, R_BEKLE, R_FFFAVA, R_ODP, R_QL, SEKIL, _hazirla, acik, kaydet, koyu
 
 MOD_EN = (("Urgent", 0.04), ("Seasonal", 0.1), ("Regular", 0.3))
 SOLUK, CIZGI = "#4d4d4d", "#8a8a8a"
-MOR_ACIK, YESIL_KOYU = "#e4defb", "#007a62"
+QL_ACIK, ONDE_ACIK, ONDE_KOYU = acik(R_QL, 0.18), acik(R_BEKLE, 0.34), koyu(R_BEKLE, 0.62)
 
 
 def _ornek():
@@ -66,13 +66,13 @@ def sekil_b1(plt):
     for m in range(o.M):
         for k in range(n):
             b = C[k][m] - sure[k][m]
-            x1.add_patch(Rectangle((b, 4 - m - 0.34), sure[k][m], 0.68, facecolor="#cfe6df" if onde[k] else "#e3e7ec", edgecolor="white", linewidth=0.8, zorder=2))
+            x1.add_patch(Rectangle((b, 4 - m - 0.34), sure[k][m], 0.68, facecolor=ONDE_ACIK if onde[k] else "#e3e7ec", edgecolor="white", linewidth=0.8, zorder=2))
             genis = sure[k][m] > 11                        # in a narrow block, the number is written to its left
             x1.text(b + sure[k][m] / 2 if genis else b - 8, 4 - m - 0.02, str(SIRA_B1[k] + 1), ha="center", va="center", fontsize=9.5 if sure[k][m] > 14 or not genis else 8.5, zorder=3)
     for k in range(n):
         x1.text(C[k][0] - sure[k][0] / 2 + {0: -3, 1: 5}.get(k, 0), 4.78, f"{(k + 1) ** o.alpha:.2f}", ha="center", va="center", fontsize=9, color=SOLUK)
     for k in range(n):
-        r = YESIL_KOYU if onde[k] else SOLUK
+        r = ONDE_KOYU if onde[k] else SOLUK
         x1.plot(t1[k], 1, marker="o", markersize=5.5, markerfacecolor="white", markeredgecolor=r, markeredgewidth=1.2, zorder=4)
         x1.plot(t[k], 0, marker="o", markersize=5.5, color=r, markeredgewidth=0, zorder=4)
         if t1[k] - t[k] > 1:
@@ -90,13 +90,13 @@ def sekil_b1(plt):
     x1.tick_params(axis="x", length=0, labelbottom=False)
     # (b) dispatch plans
     for q, (ad, p) in enumerate(plan):
-        y, renk = 3 - q, TURUNCU if q == 0 else MAVI
+        y, renk = 3 - q, R_FFFAVA if q == 0 else R_ODP
         j = p.j
         for v in range(len(o.D)):
             yuk = [SIRA_B1[k] + 1 for k in range(j[v], j[v + 1])]
             assert len(yuk) <= o.kappa
             if yuk:
-                _kamyon(x2, o.D[v], y, yuk, o.kappa, renk, ACIK[renk])
+                _kamyon(x2, o.D[v], y, yuk, o.kappa, renk, acik(renk, 0.34))
         x2.text(785, y, f"{p.F1:.0f}", ha="right", va="center", fontsize=10)
         x2.text(sag - 14, y, f"{p.U}", ha="right", va="center", fontsize=10)
     x2.text(785, 3.72, "$F_1$ (min)", ha="right", va="center", fontsize=10)
@@ -107,7 +107,7 @@ def sekil_b1(plt):
     x2.set_xticks(range(0, 701, 100))
     x2.set_xlabel("Time (min)")
     x2.set_title("(b) Dispatch plans for the exits with learning", loc="left", pad=3)
-    fig.legend(handles=[Patch(facecolor="#cfe6df", edgecolor=YESIL_KOYU, linewidth=0.8, label="Order that reaches an earlier departure through learning"), Patch(facecolor="#e3e7ec", edgecolor=SOLUK, linewidth=0.8, label="Other order")],
+    fig.legend(handles=[Patch(facecolor=ONDE_ACIK, edgecolor=ONDE_KOYU, linewidth=0.8, label="Order that reaches an earlier departure through learning"), Patch(facecolor="#e3e7ec", edgecolor=SOLUK, linewidth=0.8, label="Other order")],
                loc="lower center", ncol=2, frameon=False, columnspacing=2.0, handletextpad=0.6, handlelength=1.4)
     fig.subplots_adjust(left=0.175, right=0.995, top=0.955, bottom=0.15)
     return fig
@@ -153,19 +153,19 @@ def sekil_3(plt):
         y -= 3.0
         for ad_y, tur in liste:
             mor = ad_y.endswith("QL")
-            _kutu(ax, kx, y - h / 2, kw, h, ad_y, kenar=MOR if mor else BAG[tur][0] if tur != SONRA else CIZGI, zemin=MOR_ACIK if mor else "white" if tur != SONRA else "#ececec",
-                  lw=1.2 if tur == GERI else 0.9, kalin=mor, renk=KOYU[MOR] if mor else METIN, punto=9.6, yuvarlak=0.5)
+            _kutu(ax, kx, y - h / 2, kw, h, ad_y, kenar=R_QL if mor else BAG[tur][0] if tur != SONRA else CIZGI, zemin=QL_ACIK if mor else "white" if tur != SONRA else "#ececec",
+                  lw=1.2 if tur == GERI else 0.9, kalin=mor, renk=koyu(R_QL) if mor else METIN, punto=9.6, yuvarlak=0.5)
             ax.patches[-1].set_linestyle(BAG[tur][1])
             yer[ad_y] = (y, tur)
             y -= 3.5
         y -= 0.15
     # policies
-    pol = {"FFFAVA": (43.0, TURUNCU, "#fdeee4", "first reachable\ndeparture"), "ODP": (17.0, MAVI, "#e6f0fc", "optimal plan by\ndynamic\nprogramming")}
-    for ad, (yy, kenar, zemin, acik) in pol.items():
+    pol = {"FFFAVA": (43.0, R_FFFAVA, acik(R_FFFAVA, 0.14), "first reachable\ndeparture"), "ODP": (17.0, R_ODP, acik(R_ODP, 0.12), "optimal plan by\ndynamic\nprogramming")}
+    for ad, (yy, kenar, zemin, aciklama) in pol.items():
         _kutu(ax, dx + 1.1, yy - 7.2, dw - 2.2, 14.4, kenar=kenar, zemin=zemin, lw=1.2)
-        n = acik.count("\n")
-        ax.text(dx + dw / 2, yy + 2.0 + 1.3 * n, ad, ha="center", va="center", fontsize=10.5, fontweight="bold", color=KOYU[kenar], zorder=4)
-        ax.text(dx + dw / 2, yy - 1.9, acik, ha="center", va="center", fontsize=8.8, zorder=4, linespacing=1.05)
+        n = aciklama.count("\n")
+        ax.text(dx + dw / 2, yy + 2.0 + 1.3 * n, ad, ha="center", va="center", fontsize=10.5, fontweight="bold", color=koyu(kenar), zorder=4)
+        ax.text(dx + dw / 2, yy - 1.9, aciklama, ha="center", va="center", fontsize=8.8, zorder=4, linespacing=1.05)
     # 11 × 2 links: a brace that gathers all methods and arrows to the two policies
     ust, alt = max(yy for yy, _t in yer.values()) + h / 2, min(yy for yy, _t in yer.values()) - h / 2
     ay, orta = px + pw + 2.6, sum(yp for yp, *_x in pol.values()) / 2
@@ -194,24 +194,24 @@ def sekil_3(plt):
         _ok(ax, (hat, yy - 0.6), (kx, yy - 0.6), lw=1.2)
     ax.text((px + pw + ex + ew / 2) / 2, 2.9, "feedback to the methods guided by the dispatch plan", ha="center", va="center", fontsize=9.3)
     # inputs and agent
-    _kutu(ax, 0.6, 4.6, 21.4, 34.6, kenar=MOR, zemin=MOR_ACIK, lw=1.2)
-    ax.text(11.3, 35.1, "Rule-based\nQ-learning agent", ha="center", va="center", fontsize=10.5, fontweight="bold", color=KOYU[MOR], linespacing=1.05)
+    _kutu(ax, 0.6, 4.6, 21.4, 34.6, kenar=R_QL, zemin=QL_ACIK, lw=1.2)
+    ax.text(11.3, 35.1, "Rule-based\nQ-learning agent", ha="center", va="center", fontsize=10.5, fontweight="bold", color=koyu(R_QL), linespacing=1.05)
     for q, (b, m) in enumerate((("State $s_k$", "stage, slack, free space"), ("Rule $r_k$", "one of K1–K8"), ("Penalty $\\delta_k$", "increase in the objective"))):
         yy = 26.8 - q * 7.6
         ax.text(11.3, yy, b, ha="center", va="center", fontsize=9.6, fontweight="bold")
         ax.text(11.3, yy - 2.6, m, ha="center", va="center", fontsize=8.8)
         if q:
-            _ok(ax, (11.3, yy + 3.7), (11.3, yy + 1.5), lw=0.9, renk=KOYU[MOR])
+            _ok(ax, (11.3, yy + 3.7), (11.3, yy + 1.5), lw=0.9, renk=koyu(R_QL))
     for ad_y in ("SIM-QL", "TS-QL"):
-        ax.plot([22.0, kx - 1.2], [yer[ad_y][0] + 0.7] * 2, color=MOR, linewidth=1.3, zorder=6)
-        _ok(ax, (kx - 1.6, yer[ad_y][0] + 0.7), (kx, yer[ad_y][0] + 0.7), renk=MOR, lw=1.3, z=6)
+        ax.plot([22.0, kx - 1.2], [yer[ad_y][0] + 0.7] * 2, color=R_QL, linewidth=1.3, zorder=6)
+        _ok(ax, (kx - 1.6, yer[ad_y][0] + 0.7), (kx, yer[ad_y][0] + 0.7), renk=R_QL, lw=1.3, z=6)
     _kutu(ax, 0.6, 41.4, 21.4, 18.6, kenar=CIZGI, zemin="white")
     ax.text(11.3, 57.4, "Instance and mode", ha="center", va="center", fontsize=10.5, fontweight="bold")
     for q, m in enumerate(("base times $P_{i,m}$, rate $\\beta$", "departures $D_v$", "transport times $\\tau_v$", "capacity $\\kappa$", "substitution ratio $\\rho$")):
         ax.text(11.3, 54.2 - q * 2.75, m, ha="center", va="center", fontsize=9.3)
     _ok(ax, (22.0, 48.4), (px, 48.4), lw=1.3)
     fig.legend(handles=[Patch(facecolor="white" if t != SONRA else "#ececec", edgecolor=BAG[t][0] if t != SONRA else CIZGI, linestyle=BAG[t][1], linewidth=1.2, label=m)
-                        for t, m in ((GERI, "dispatch plan guides the search"), (SECIM, "dispatch plan selects the best sequence"), (SONRA, "dispatch planned afterwards"))] + [Patch(facecolor=MOR_ACIK, edgecolor=MOR, linewidth=1.2, label="Q-learning agent and the methods that use it")],
+                        for t, m in ((GERI, "dispatch plan guides the search"), (SECIM, "dispatch plan selects the best sequence"), (SONRA, "dispatch planned afterwards"))] + [Patch(facecolor=QL_ACIK, edgecolor=R_QL, linewidth=1.2, label="Q-learning agent and the methods that use it")],
                loc="lower center", ncol=2, frameon=False, columnspacing=2.4, handletextpad=0.5, handlelength=2.2, fontsize=9, labelspacing=0.35)
     fig.subplots_adjust(left=0.002, right=0.998, top=0.998, bottom=0.095)
     return fig
@@ -248,8 +248,8 @@ def sekil_4(plt):
 
     def sira(y, p, kurulan=False, secilen=False):
         for k, i in enumerate(p):
-            r = MOR if kurulan and k >= j0 else SOLUK
-            _kutu(ax, X(k), y, w, h, str(i + 1), kenar=r, zemin=DON if k < j0 else MOR_ACIK if kurulan else KAL, lw=1.5 if secilen and k >= j0 else 0.9, punto=10.5, kalin=secilen, yuvarlak=0.5)
+            r = R_QL if kurulan and k >= j0 else SOLUK
+            _kutu(ax, X(k), y, w, h, str(i + 1), kenar=r, zemin=DON if k < j0 else QL_ACIK if kurulan else KAL, lw=1.5 if secilen and k >= j0 else 0.9, punto=10.5, kalin=secilen, yuvarlak=0.5)
 
     def adim(y, no, bas, alt):
         ax.text(0.5, y, no, ha="left", va="center", fontsize=10.5, fontweight="bold")
@@ -263,8 +263,8 @@ def sekil_4(plt):
         a, b = plan.j[v], plan.j[v + 1]
         if b > a:
             l, r = X(a), X(b - 1) + w
-            ax.plot([l, l, r, r], [y - 0.9, y - 1.9, y - 1.9, y - 0.9], color=KOYU[MAVI], linewidth=1.0)
-            ax.text((l + r) / 2, y - 3.7, f"departure {v + 1}", ha="center", va="center", fontsize=9.2, color=KOYU[MAVI])
+            ax.plot([l, l, r, r], [y - 0.9, y - 1.9, y - 1.9, y - 0.9], color=koyu(R_ODP), linewidth=1.0)
+            ax.text((l + r) / 2, y - 3.7, f"departure {v + 1}", ha="center", va="center", fontsize=9.2, color=koyu(R_ODP))
     for j in z["sinirlar"]:
         xx = (X(j - 1) + w + X(j)) / 2
         ax.plot([xx, xx], [y - 1.2, y + h + 1.6], color=METIN if j == j0 else CIZGI, linewidth=1.6 if j == j0 else 1.0, linestyle="-" if j == j0 else (0, (3, 2)))

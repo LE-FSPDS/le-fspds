@@ -12,6 +12,7 @@ TS (Tabu Search) in the paper; the workbook writes TS."""
 
 from __future__ import annotations
 
+import functools
 import math
 from functools import lru_cache
 from itertools import combinations
@@ -786,10 +787,8 @@ def veri_6():
 # ----------------------------------------------------------------------------
 # Drawing
 # ----------------------------------------------------------------------------
-MAVI, TURUNCU, MOR, GRI, YESIL, SARI = "#257de0", "#f47230", "#6a4ce2", "#7a7a7a", "#00b894", "#f2a600"
-ACIK = {MAVI: "#bcd8f7", TURUNCU: "#fbd0b8"}
-KOYU = {MAVI: "#1558a8", TURUNCU: "#b8460f", GRI: "#4d4d4d", MOR: "#4a2fb8"}      # dark tones for the text labels
-RENK = {"FFFAVA": TURUNCU, "ODP": MAVI}
+R_FFFAVA, R_ODP, R_QL, R_BEKLE, GRI = "#4f9d69", "#6b46a3", "#d95f3b", "#d6a01a", "#7d828a"      # FFFAVA, ODP, Q-learning, waiting, neutral
+RENK = {"FFFAVA": R_FFFAVA, "ODP": R_ODP}
 MOD_EN = {m: m for m in MOD.values()}      # labels in the figures
 METIN = "#191919"
 SIPARIS_EN = "$|\\,N\\,|$"                                   # thin space between the absolute value bars and the letter
@@ -808,56 +807,94 @@ def _hazirla():
                          "legend.fontsize": 9.5, "xtick.labelsize": 10, "ytick.labelsize": 10, "axes.edgecolor": "#8a8a8a",
                          "axes.linewidth": 0.7, "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "axes.grid.axis": "y",
                          "grid.color": "#e4e4e4", "grid.linewidth": 0.6, "axes.axisbelow": True, "text.color": METIN, "axes.labelcolor": METIN,
-                         "xtick.color": METIN, "ytick.color": METIN, "hatch.linewidth": 0.6, "savefig.dpi": 450, "figure.dpi": 100, "pdf.fonttype": 42, "svg.fonttype": "path", "svg.hashsalt": "oeaudc"})
+                         "xtick.color": METIN, "ytick.color": METIN, "savefig.dpi": 450, "figure.dpi": 100, "pdf.fonttype": 42, "svg.fonttype": "path", "svg.hashsalt": "oeaudc"})
     return plt
 
 
-def kutu(ax, veri, yer, en, renk, dolgu, tarama=None):
-    """Box: quartiles and median; whiskers: 1.5 × interquartile range; open circle: mean; points: outliers."""
-    b = ax.boxplot(veri, positions=yer, widths=en, patch_artist=True, showmeans=True, manage_ticks=False,
-                   flierprops=dict(marker=".", markersize=2.6, markerfacecolor=renk, markeredgecolor="none", alpha=0.45),
-                   medianprops=dict(color=METIN, linewidth=1.3), whiskerprops=dict(color=renk, linewidth=0.9), capprops=dict(color=renk, linewidth=0.9),
-                   meanprops=dict(marker="o", markersize=3.6, markerfacecolor="white", markeredgecolor=METIN, markeredgewidth=0.8))
-    for k in b["boxes"]:
-        k.set(facecolor=dolgu, edgecolor=renk, linewidth=0.9)
-        if tarama:
-            k.set_hatch(tarama)
-    return b
+SOLUK, KOYU_GRI, BOLME = "#6b6f76", "#22252b", "#c9c9c9"
+FERAH = {"axes.edgecolor": "#b0b0b0", "grid.color": "#ececec", "axes.titlepad": 7, "xtick.major.size": 0, "ytick.major.size": 0, "axes.spines.left": False, "ytick.labelcolor": "#4a4a4a"}
 
 
-def _kutu_ciftleri(ax, t, yontemler, kes=None):
-    for j, p in enumerate(POLITIKA):
-        g = t[t["politika"] == p]
-        kutu(ax, [g[y].to_numpy() for y in yontemler], [i + (-0.2 if j == 0 else 0.2) for i in range(len(yontemler))], 0.33, RENK[p], ACIK[RENK[p]], "////" if j == 0 else None)
-    ax.set_xlim(-0.6, len(yontemler) - 0.4)
+def acik(renk, pay):
+    """Tint: the colour mixed with white."""
+    from matplotlib.colors import to_hex, to_rgb
+    return to_hex(np.array(to_rgb(renk)) * pay + 1 - pay)
 
 
-def sekil_5(plt):
-    from matplotlib.patches import Patch
+def koyu(renk, pay=0.72):
+    """Shade: the colour mixed with black, for the text labels."""
+    from matplotlib.colors import to_hex, to_rgb
+    return to_hex(np.array(to_rgb(renk)) * pay)
+
+
+def ferah(sekil):
+    """Common style of Figures 5–8: no left axis line, light grid."""
+    @functools.wraps(sekil)
+    def ciz(plt):
+        with plt.rc_context(FERAH):
+            return sekil(plt)
+    return ciz
+
+
+def matris_araligi(t, duzey, kolon):
+    """Mean and half-width of the 95% confidence interval at each level; the unit is the average of a processing-time matrix (t distribution)."""
+    from scipy.stats import t as t_dagilimi
+    g = t.groupby(duzey + ["M", "tekrar"] + ([] if "N" in duzey else ["N"]))[kolon].mean().groupby(level=duzey)
+    return g.mean(), g.std(ddof=1) / np.sqrt(g.count()) * t_dagilimi.ppf(0.975, g.count() - 1)
+
+
+def yarim_keman(ax, v, x, yon, en, dolgu, cizgi, ort, yari, boy, bant):
+    """Half violin (yon −1 left, +1 right): kernel density; thin line: range; thick bar: quartiles; open circle: median; diamond: mean and 95% confidence interval."""
+    from scipy.stats import gaussian_kde
+    z = np.linspace(v.min(), v.max(), 400)
+    d = gaussian_kde(v, bant)(z)
+    ax.fill_betweenx(z, x + yon * 0.035, x + yon * (0.035 + en * d / d.max()), facecolor=dolgu, edgecolor="none", zorder=2)
+    ax.plot([x + yon * 0.035] * 2, [v.min(), v.max()], color=cizgi, alpha=0.55, linewidth=0.6, solid_capstyle="butt", zorder=2.5)
+    q = np.percentile(v, (25, 50, 75))
+    ax.plot([x + yon * 0.075] * 2, q[[0, 2]], color=cizgi, linewidth=2.6, solid_capstyle="butt", zorder=4)
+    ax.plot(x + yon * 0.075, q[1], marker="o", markersize=boy * 0.95, markerfacecolor="white", markeredgecolor=cizgi, markeredgewidth=0.9, zorder=5)
+    ax.errorbar(x + yon * 0.215, ort, yerr=yari, linestyle="", color=KOYU_GRI, marker="D", markersize=boy * 0.82, markeredgewidth=0, elinewidth=1.0, zorder=6)
+
+
+def keman_anahtari(ax):
+    """Legend entries shared by the violin plots."""
     from matplotlib.lines import Line2D
+    ort = ax.errorbar([0], [-900], yerr=[1], linestyle="", color=KOYU_GRI, marker="D", markersize=3.6, markeredgewidth=0, elinewidth=1.0)
+    ceyrek = (Line2D([], [], color=GRI, linewidth=2.8, solid_capstyle="butt"), Line2D([], [], color=GRI, marker="o", markersize=4, markerfacecolor="white", markeredgewidth=0.9, linestyle=""))
+    return [ceyrek, ort], ["Quartiles and median", "Mean and 95% CI"]
+
+
+def aralikli_nokta(ax, x, y, yari, renk, isaret="o", boy=5.6, bos=False, kalin=5.5):
+    """Mean with its confidence interval as a pale bar."""
+    ax.plot([x, x], [y - yari, y + yari], color=renk, alpha=0.24, linewidth=kalin, solid_capstyle="butt", zorder=2)
+    ax.plot(x, y, marker=isaret, markersize=boy, markerfacecolor="white" if bos else renk, markeredgecolor=renk if bos else "white", markeredgewidth=1.4 if bos else 0.9, linestyle="", zorder=5)
+
+
+@ferah
+def sekil_5(plt):
+    from matplotlib.legend_handler import HandlerTuple
+    from matplotlib.patches import Patch
     t = veri_5()
-    fig, (ax, x2) = plt.subplots(1, 2, figsize=(6.5, 3.6), gridspec_kw=dict(width_ratios=[3.35, 1]))
-    _kutu_ciftleri(ax, t, SIRA)
-    ax.set_xticks(range(len(SIRA)), [ing(y) for y in SIRA], rotation=40, ha="right", rotation_mode="anchor")
-    ax.set_ylabel("RDI")
-    ax.set_ylim(-3, 112)
-    ax.set_yticks(range(0, 101, 20))
+    ort, yari = matris_araligi(t, ["politika"], list(SIRA))
+    fig, (ax, x2) = plt.subplots(1, 2, figsize=(6.5, 3.55), gridspec_kw=dict(width_ratios=[3.5, 1]))
+    for e, yontemler, boy in ((ax, list(SIRA), 3.3), (x2, ["TA", "TA-R", "TA-QL"], 4.2)):
+        for i, y in enumerate(yontemler):
+            for p, yon in zip(POLITIKA, (-1, 1)):
+                yarim_keman(e, t.loc[t["politika"] == p, y].to_numpy(), i, yon, 0.37, acik(RENK[p], 0.34), RENK[p], ort.loc[p, y], yari.loc[p, y], boy, 0.24)
+        e.set_xticks(range(len(yontemler)), [ing(y) for y in yontemler], rotation=40, ha="right", rotation_mode="anchor")
+        e.set_xlim(-0.55, len(yontemler) - 0.45)
+    ax.set(ylabel="RDI", ylim=(-3, 113), yticks=range(0, 101, 20))
+    x2.set(ylim=(-0.6, 22), yticks=range(0, 21, 5))
     for x in (4.5, 7.5):                                   # reference | simulation | Tabu Search
-        ax.axvline(x, color="#b5b5b5", linewidth=0.7, linestyle=(0, (3, 2)), zorder=0)
+        ax.axvline(x, color=BOLME, linewidth=0.7, linestyle=(0, (2, 3)), zorder=0)
     for x, ad in ((2, "Reference methods"), (6, "Simulation"), (9, "Tabu Search ($Z$)")):
-        ax.text(x, 108, ad, ha="center", va="center", fontsize=9.5, color="#555555")
+        ax.text(x, 109, ad, ha="center", va="center", fontsize=9.5, color=SOLUK)
     ax.set_title("(a) All methods", loc="left")
-    u = ["TA", "TA-R", "TA-QL"]
-    _kutu_ciftleri(x2, t, u)
-    x2.set_xticks(range(3), [ing(y) for y in u], rotation=40, ha="right", rotation_mode="anchor")
-    x2.set_ylim(-0.6, 22)
-    x2.set_yticks(range(0, 21, 5))
     x2.set_title("(b) Close-up", loc="left")
-    nokta = Line2D([], [], marker=".", linestyle="", markersize=5, markerfacecolor="#777777", markeredgecolor="none", label="Outlier")
-    fig.legend(handles=[Patch(facecolor=ACIK[RENK[p]], edgecolor=RENK[p], hatch="////" if p == "FFFAVA" else None, label=p) for p in POLITIKA]
-               + [Line2D([], [], color=METIN, linewidth=1.3, label="Median"), Line2D([], [], marker="o", linestyle="", markersize=4, markerfacecolor="white", markeredgecolor=METIN, label="Mean"), nokta],
-               loc="lower center", frameon=False, ncol=5, columnspacing=1.6, handletextpad=0.5)
-    fig.tight_layout(pad=0.4, w_pad=1.0, rect=(0, 0.075, 1, 1))
+    oge, ad = keman_anahtari(ax)
+    fig.legend([Patch(facecolor=acik(RENK[p], 0.34), edgecolor=RENK[p], linewidth=0.8) for p in POLITIKA] + oge, ["FFFAVA (left half)", "ODP (right half)"] + ad,
+               handler_map={tuple: HandlerTuple(ndivide=1)}, loc="lower center", frameon=False, ncol=4, columnspacing=1.8, handletextpad=0.6)
+    fig.tight_layout(pad=0.4, w_pad=1.4, rect=(0, 0.07, 1, 1))
     return fig
 
 
@@ -866,155 +903,157 @@ def _harf(s):
     return "all modes" if len(s) == 3 else ",\n".join({"U": "Urgent", "S": "Seasonal", "R": "Regular"}[h] for h in s)
 
 
+@ferah
 def sekil_7(plt):
+    from matplotlib import patheffects
+    from matplotlib.legend_handler import HandlerTuple
     from matplotlib.lines import Line2D
     a, b = veri_7()
-    fig, (x1, x2) = plt.subplots(1, 2, figsize=(6.5, 3.5))
+    fig, (x1, x2) = plt.subplots(1, 2, figsize=(6.5, 3.6))
+    etiket = dict(textcoords="offset points", fontsize=9.5, path_effects=[patheffects.withStroke(linewidth=2.4, foreground="white")])
+    BANT, CEMBER = "#dfe2e6", "#a9aeb5"
     # (a) exact front; coinciding plans of TA under the two policies are shown with a half-filled marker
     k = a[a["tur"] == "Exact front"].sort_values("U")
-    x1.plot(k["U"], k["L"], color=GRI, linewidth=1.0, zorder=1)
-    x1.plot(k["U"], k["L"], linestyle="", marker="o", markersize=12.5, markerfacecolor="white", markeredgecolor=GRI, markeredgewidth=1.0, zorder=2)
-    plan = {tur: {(r["U"], r["L"]): "".join(sorted(a[(a["tur"] == tur) & (a["U"] == r["U"]) & (a["L"] == r["L"])]["mod"].str[0], key="USR".index)) for _, r in a[a["tur"] == tur].iterrows()}
-            for tur in a["tur"].unique() if tur != "Exact front"}
+    x1.plot(k["U"], k["L"], color=BANT, linewidth=6, solid_capstyle="round", solid_joinstyle="round", zorder=1)
+    x1.plot(k["U"], k["L"], linestyle="", marker="o", markersize=13, markerfacecolor="white", markeredgecolor=CEMBER, markeredgewidth=1.0, zorder=2)
+    plan = {tur: {n: "".join(sorted(h["mod"].str[0], key="USR".index)) for n, h in g.groupby(["U", "L"])} for tur, g in a.groupby("tur") if tur != "Exact front"}
     for n in sorted(set(plan["TA + ODP"]) | set(plan["TA + FFFAVA"])):
         o, f = plan["TA + ODP"].get(n), plan["TA + FFFAVA"].get(n)
-        s = dict(fillstyle="left", markerfacecolor=MAVI, markerfacecoloralt=TURUNCU) if o and f else dict(markerfacecolor=MAVI if o else TURUNCU)
-        x1.plot(*n, linestyle="", marker="o", markersize=7, markeredgewidth=0, zorder=3, **s)
+        s = dict(fillstyle="left", markerfacecolor=R_ODP, markerfacecoloralt=R_FFFAVA) if o and f else dict(markerfacecolor=R_ODP if o else R_FFFAVA)
+        x1.plot(*n, linestyle="", marker="o", markersize=7.5, markeredgewidth=0, zorder=3, **s)
         if o:
-            x1.annotate(_harf(o), n, xytext=(-9, -8), textcoords="offset points", ha="right", va="center", color=KOYU[MAVI]) if len(o) > 1 else x1.annotate(_harf(o), n, xytext=(9, 6), textcoords="offset points", ha="left", va="center", color=KOYU[MAVI])
+            x1.annotate(_harf(o), n, va="center", color=koyu(R_ODP), **(dict(xytext=(-10, -9), ha="right") if len(o) > 1 else dict(xytext=(11, 5), ha="left")), **etiket)
         if f:
-            x1.annotate(_harf(f), n, xytext=(9, 7), textcoords="offset points", ha="left", va="center", color=KOYU[TURUNCU])
-    for tur, renk in (("TA-A + ODP", MAVI), ("TA-A + FFFAVA", TURUNCU)):
-        for n, ad in plan[tur].items():
-            x1.plot(*n, linestyle="", marker="s", markersize=6, markerfacecolor="white", markeredgecolor=renk, markeredgewidth=1.4, zorder=3)
-            x1.annotate(_harf(ad), n, xytext=(0, 7), textcoords="offset points", ha="center", va="bottom", color=KOYU[renk])
-    x1.set(xlabel="Number of vehicles", ylabel="Lead time per order (min)", xlim=(1.4, 5.6), ylim=(360, 560), xticks=range(2, 6))
+            x1.annotate(_harf(f), n, xytext=(11, 9), ha="left", va="center", color=koyu(R_FFFAVA), **etiket)
+    for p in POLITIKA:
+        for n, ad in plan[f"TA-A + {p}"].items():
+            x1.plot(*n, linestyle="", marker="s", markersize=6.2, markerfacecolor=acik(RENK[p], 0.18), markeredgecolor=RENK[p], markeredgewidth=1.3, zorder=3)
+            x1.annotate(_harf(ad), n, xytext=(0, 8), ha="center", va="bottom", color=koyu(RENK[p]), **etiket)
+    x1.set(xlabel="Number of vehicles", ylabel="Lead time per order (min)", xlim=(1.4, 5.6), ylim=(358, 565), xticks=range(2, 6), yticks=range(400, 551, 50))
     x1.set_title("(a) One small instance and its exact front", loc="left")
     # (b) averages
+    TAM, BOS = dict(linewidth=1.4, marker="o", markersize=7, markeredgecolor="white", markeredgewidth=0.9), dict(linewidth=1.1, marker="s", markersize=6.2, markeredgewidth=1.3)
+    KESIK = (0, (3, 2.5))
     for y, dolu in (("TA-A", False), ("TA", True)):
         for p in POLITIKA:
             g = b[(b["yontem"] == y) & (b["politika"] == p)].sort_values("U")
-            x2.plot(g["U"], g["L"], color=RENK[p], linewidth=1.0, linestyle="-" if dolu else (0, (4, 2)), marker="o" if dolu else "s", markersize=6.5 if dolu else 6,
-                    markerfacecolor=RENK[p] if dolu else "white", markeredgecolor=RENK[p], markeredgewidth=0.6 if dolu else 1.4, zorder=3 if dolu else 2)
-    yer = {("TA", "ODP"): (-7, -8, "right"), ("TA-A", "ODP"): (7, 6, "left"), ("TA", "FFFAVA"): (8, 5, "left")}
-    for _, r in b.iterrows():
-        q = yer.get((r["yontem"], r["politika"]))
+            x2.plot(g["U"], g["L"], color=RENK[p], zorder=3 if dolu else 2, **(TAM if dolu else dict(markerfacecolor=acik(RENK[p], 0.18), linestyle=KESIK, **BOS)))
+    yer = {("TA", "ODP", "R"): (0, 11, "center"), ("TA", "ODP", "S"): (-8, -8, "right"), ("TA", "ODP", "U"): (-8, -8, "right"),
+           ("TA", "FFFAVA", "R"): (9, 5, "left"), ("TA", "FFFAVA", "S"): (9, 5, "left"), ("TA", "FFFAVA", "U"): (4, -11, "left"),
+           ("TA-A", "ODP", "R"): (8, 6, "left"), ("TA-A", "ODP", "S"): (8, 6, "left"), ("TA-A", "ODP", "U"): (2, 11, "left")}
+    for r in b.itertuples():
+        q = yer.get((r.yontem, r.politika, r.mod[0]))
         if q:
-            if r["yontem"] == "TA-A" and r["mod"][0] == "U":          # position that avoids overlapping the "all modes" label
-                q = (2, 11, "left")
-            if (r["yontem"], r["politika"], r["mod"][0]) == ("TA", "ODP", "R"):     # position that avoids overlapping the vertical axis
-                q = (0, 11, "center")
-            if (r["yontem"], r["politika"], r["mod"][0]) == ("TA", "FFFAVA", "U"):  # away from the "all modes" label
-                q = (4, -11, "left")
-            x2.annotate(_harf(r["mod"][0]), (r["U"], r["L"]), xytext=q[:2], textcoords="offset points", ha=q[2], va="center", color=KOYU[RENK[r["politika"]]])
+            x2.annotate(_harf(r.mod[0]), (r.U, r.L), xytext=q[:2], ha=q[2], va="center", color=koyu(RENK[r.politika]), **etiket)
     f = b[(b["yontem"] == "TA-A") & (b["politika"] == "FFFAVA")].iloc[0]
-    x2.annotate(_harf("USR"), (f["U"], f["L"]), xytext=(0, -8), textcoords="offset points", ha="center", va="top", color=KOYU[TURUNCU])
-    x2.set(xlabel="Mean number of vehicles", ylabel="Lead time per order (min)", xlim=(4.75, 7.0), ylim=(920, 1048), xticks=[5, 5.5, 6, 6.5, 7])
+    x2.annotate(_harf("USR"), (f["U"], f["L"]), xytext=(0, -9), ha="center", va="top", color=koyu(R_FFFAVA), **etiket)
+    x2.set(xlabel="Mean number of vehicles", ylabel="Lead time per order (min)", xlim=(4.72, 7.0), ylim=(918, 1050), xticks=[5, 5.5, 6, 6.5, 7], yticks=range(920, 1041, 40))
     x2.set_title("(b) Mean of the 243 instances", loc="left")
-    c = dict(markeredgewidth=0.6)
-    fig.legend(handles=[Line2D([], [], color=GRI, linewidth=1.0, marker="o", markersize=8.5, markerfacecolor="white", label="Exact front"),
-                        Line2D([], [], color=MAVI, linewidth=1.0, marker="o", markersize=6.5, label="TS + ODP", **c),
-                        Line2D([], [], color=TURUNCU, linewidth=1.0, marker="o", markersize=6.5, label="TS + FFFAVA", **c),
-                        Line2D([], [], color=MAVI, marker="s", markersize=6, markerfacecolor="white", markeredgewidth=1.4, linewidth=1.0, linestyle=(0, (4, 2)), label="TS-A + ODP"),
-                        Line2D([], [], color=TURUNCU, marker="s", markersize=6, markerfacecolor="white", markeredgewidth=1.4, linestyle="", label="TS-A + FFFAVA")],
-               loc="lower center", ncol=5, frameon=False, columnspacing=1.0, handletextpad=0.4, handlelength=2.2)
-    fig.tight_layout(pad=0.4, w_pad=1.4, rect=(0, 0.075, 1, 1))
+    tam = lambda p: Line2D([], [], color=RENK[p], **TAM)
+    bos = lambda p, cizgi: Line2D([], [], color=RENK[p], markerfacecolor=acik(RENK[p], 0.18), linestyle=cizgi, **BOS)
+    cephe = (Line2D([], [], color=BANT, linewidth=5, solid_capstyle="round"), Line2D([], [], linestyle="", marker="o", markersize=8.5, markerfacecolor="white", markeredgecolor=CEMBER))
+    fig.legend([cephe, tam("ODP"), tam("FFFAVA"), bos("ODP", KESIK), bos("FFFAVA", "")], ["Exact front", "TS + ODP", "TS + FFFAVA", "TS-A + ODP", "TS-A + FFFAVA"],
+               handler_map={tuple: HandlerTuple(ndivide=1)}, loc="lower center", ncol=5, frameon=False, columnspacing=1.0, handletextpad=0.5, handlelength=2.2)
+    fig.tight_layout(pad=0.4, w_pad=1.6, rect=(0, 0.075, 1, 1))
     return fig
 
 
-TON = {0.95: ("#bcd8f7", MAVI), 0.90: ("#5b9ee8", "#10457f")}      # learning rate: fill, line
-
-
+@ferah
 def sekil_8(plt):
     from matplotlib.patches import Patch
     from matplotlib.legend_handler import HandlerTuple
     from matplotlib.lines import Line2D
     a, b, c = veri_8()
-    fig = plt.figure(figsize=(6.5, 5.0))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1, 1.12], width_ratios=[1.1, 1])
+    oran, nn, W = (0.95, 0.90), (3, 6, 9), 3.6
+    # learning rate: light tone 0.95, dark tone 0.90
+    cizgi, dolgu, bekle = {0.95: acik(R_ODP, 0.62), 0.90: koyu(R_ODP, 0.85)}, {0.95: acik(R_ODP, 0.20), 0.90: acik(R_ODP, 0.52)}, {0.95: acik(R_BEKLE, 0.42), 0.90: R_BEKLE}
+    fig = plt.figure(figsize=(6.5, 5.1))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.08, 1], width_ratios=[1.1, 1])
     x1, x2, x3 = fig.add_subplot(gs[0, :]), fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1])
     yan = lambda j, u: -u if j == 0 else u                  # at each level, 0.95 on the left and 0.90 on the right
     # (a) number of orders × timetable frequency
-    nn, W = (3, 6, 9), 3.55
+    ort, yari = matris_araligi(a.assign(beta=a["beta"].round(2)), ["beta", "N", "n"], "kazanc")
     for i, N in enumerate((10, 20, 40)):
-        for j, bt in enumerate((0.95, 0.90)):
-            g = a[np.isclose(a["beta"], bt) & (a["N"] == N)]
-            kutu(x1, [g[g["n"] == n]["kazanc"].to_numpy() for n in nn], [i * W + q + yan(j, 0.2) for q in range(3)], 0.33, TON[bt][1], TON[bt][0])
+        for j, bt in enumerate(oran):
+            for q, n in enumerate(nn):
+                v = a.loc[np.isclose(a["beta"], bt) & (a["N"] == N) & (a["n"] == n), "kazanc"].to_numpy()
+                yarim_keman(x1, v, i * W + q, yan(j, 1), 0.34, dolgu[bt], cizgi[bt], ort[bt, N, n], yari[bt, N, n], 3.9, 0.45)
         if i:
-            x1.axvline(i * W - 0.775, color="#b5b5b5", linewidth=0.7, linestyle=(0, (3, 2)), zorder=0)
-        x1.text(i * W + 1, 36.4, f"{SIPARIS_EN}$\\,={N}$", ha="center", va="center", fontsize=10)
+            x1.axvline(i * W - 0.8, color=BOLME, linewidth=0.7, linestyle=(0, (2, 3)), zorder=0)
+        x1.text(i * W + 1, 36.6, f"{SIPARIS_EN}$\\,={N}$", ha="center", va="center", fontsize=10, color=SOLUK)
     x1.set_xticks([i * W + q for i in range(3) for q in range(3)], [str(n) for _ in range(3) for n in nn])
-    x1.set(xlabel="Timetable frequency, $n$", ylabel="Gain in lead time (%)", ylim=(-1.2, 38.5), yticks=range(0, 36, 10), xlim=(-0.72, 2 * W + 2.72))
-    x1.axhline(0, color="#8a8a8a", linewidth=0.8)
+    x1.set(xlabel="Timetable frequency, $n$", ylabel="Gain in lead time (%)", ylim=(-1.4, 39), yticks=range(0, 31, 10), xlim=(-0.75, 2 * W + 2.75))
     x1.set_title("(a) Gain by number of orders and timetable frequency", loc="left")
-    x1.legend(handles=[Patch(facecolor=TON[bt][0], edgecolor=TON[bt][1], label=f"$β={bt:.2f}$") for bt in (0.95, 0.90)], loc="upper right", bbox_to_anchor=(1.0, 1.17),
-              ncol=2, frameon=False, handlelength=1.3, columnspacing=1.2, handletextpad=0.5, borderpad=0)
     # (b) components of the gain
-    acik = {0.95: ("#8fe0cc", "#fbdc8f"), 0.90: (YESIL, SARI)}
-    for j, bt in enumerate((0.95, 0.90)):
+    for j, bt in enumerate(oran):
         g = b[np.isclose(b["beta"], bt)].set_index("n")
         for i, n in enumerate(nn):
-            r, x = g.loc[n], i + yan(j, 0.21)
-            x2.bar(x, r["tamamlanma"], 0.36, color=acik[bt][0], edgecolor="white", linewidth=1.0)
-            x2.bar(x, r["bekleme"], 0.36, bottom=r["tamamlanma"] if r["bekleme"] > 0 else 0, color=acik[bt][1], edgecolor="white", linewidth=1.0, hatch="////")
-            x2.plot([x - 0.19, x + 0.19], [r["teslim"]] * 2, color=METIN, linewidth=1.7)
-            x2.annotate(f"{r['tamamlanma']:.0f}", (x, r["tamamlanma"] / 2), ha="center", va="center", fontsize=8.5)
-            x2.annotate(f"{r['teslim']:.0f}", (x, max(r["teslim"], r["tamamlanma"])), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9.5, fontweight="bold")
-            x2.annotate(f"{r['bekleme']:+.0f}".replace("-", "−"), (x, -31), ha="center", va="center", fontsize=8.5, color="#8a5a00")
-            x2.annotate(f"{bt:.2f}", (x, -55), ha="center", va="center", fontsize=8.5, color="#555555")
-    x2.axhline(0, color="#8a8a8a", linewidth=0.8)
+            r, x = g.loc[n], i + yan(j, 0.2)
+            x2.bar(x, r["tamamlanma"], 0.31, color=dolgu[bt], edgecolor="none", zorder=2)
+            x2.bar(x, r["bekleme"], 0.31, bottom=r["tamamlanma"] if r["bekleme"] > 0 else 0, color=bekle[bt], edgecolor="none", zorder=2)
+            x2.plot([x - 0.155, x + 0.155], [r["teslim"]] * 2, color=KOYU_GRI, linewidth=1.5, solid_capstyle="butt", zorder=4)
+            x2.annotate(f"{r['tamamlanma']:.0f}", (x, r["tamamlanma"] / 2), ha="center", va="center", fontsize=8.5, color=KOYU_GRI)
+            x2.annotate(f"{r['teslim']:.0f}", (x, max(r["teslim"], r["tamamlanma"])), xytext=(0, 3.5), textcoords="offset points", ha="center", fontsize=9.5, fontweight="bold")
+            x2.annotate(f"{r['bekleme']:+.0f}".replace("-", "−"), (x, -32), ha="center", va="center", fontsize=8.5, color=koyu(R_BEKLE, 0.62))
+            x2.annotate(f"{bt:.2f}", (x, -56), ha="center", va="center", fontsize=8.5, color=SOLUK)
+    x2.axhline(0, color="#b0b0b0", linewidth=0.8, zorder=3)
     x2.set_xticks(range(3), [str(n) for n in nn])
-    x2.set(xlabel="Timetable frequency, $n$", ylabel="Gain per order (min)", ylim=(-67, 268), yticks=range(0, 251, 50))
+    x2.set(xlabel="Timetable frequency, $n$", ylabel="Gain per order (min)", ylim=(-68, 272), yticks=range(0, 201, 100), xlim=(-0.55, 2.55))
     x2.set_title("(b) Components of the gain", loc="left")
     # (c) vehicle savings by mode
-    for j, bt in enumerate((0.95, 0.90)):
+    for j, bt in enumerate(oran):
         for i, r in enumerate(c[np.isclose(c["beta"], bt)].itertuples()):
-            x, renk = i + yan(j, 0.17), TON[bt][1]
-            x3.errorbar(x, r.tasarruf, yerr=r.yari, color=renk, elinewidth=1.1, capsize=2.6, capthick=1.1, marker="o", markersize=6.6,
-                        markerfacecolor=renk if r.anlamli else "white", markeredgecolor=renk, markeredgewidth=1.3, zorder=3)
-            x3.annotate(f"{r.tasarruf:+.2f}".replace("-", "−"), (x, r.tasarruf), xytext=(yan(j, 6), 7 if abs(r.tasarruf) < 0.03 else 0), textcoords="offset points", ha="right" if j == 0 else "left", va="center", fontsize=8.5,
-                        bbox=dict(facecolor="white", edgecolor="none", pad=0.6), zorder=2)
-            x3.annotate(f"{bt:.2f}", (x, -0.315), ha="center", va="center", fontsize=8.5, color="#555555")
-    x3.axhline(0, color="#8a8a8a", linewidth=0.8, zorder=1)
+            x = i + yan(j, 0.17)
+            aralikli_nokta(x3, x, r.tasarruf, r.yari, cizgi[bt], boy=6.8, bos=not r.anlamli, kalin=6)
+            x3.annotate(f"{r.tasarruf:+.2f}".replace("-", "−"), (x, r.tasarruf), xytext=(yan(j, 7), 8 if abs(r.tasarruf) < 0.03 else 0), textcoords="offset points", ha="right" if j == 0 else "left", va="center", fontsize=8.5,
+                        bbox=dict(facecolor="white", edgecolor="none", pad=0.6), zorder=1.5)
+            x3.annotate(f"{bt:.2f}", (x, -0.325), ha="center", va="center", fontsize=8.5, color=SOLUK)
+    x3.axhline(0, color="#b0b0b0", linewidth=0.8, zorder=1)
     x3.set_xticks(range(3), [MOD_EN[m] for m in MOD.values()])
-    x3.set(xlabel="Operational mode", ylabel="Vehicles saved per case", ylim=(-0.35, 0.55), xlim=(-0.72, 2.72), yticks=[-0.2, 0, 0.2, 0.4])
+    x3.set(xlabel="Operational mode", ylabel="Vehicles saved per case", ylim=(-0.36, 0.58), xlim=(-0.75, 2.75), yticks=[-0.2, 0, 0.2, 0.4])
     x3.set_yticklabels(["−0.2", "0", "0.2", "0.4"])
     x3.set_title("(c) Vehicle savings by mode", loc="left")
-    isaretci = lambda dolgu, ad: Line2D([], [], color=TON[0.90][1], marker="o", linestyle="", markersize=6, markerfacecolor=dolgu, markeredgewidth=1.3, label=ad)
-    x3.legend(handles=[isaretci(TON[0.90][1], "Significant"), isaretci("white", "Not significant")], loc="upper right", bbox_to_anchor=(1.0, 1.02), frameon=False, handlelength=0.9,
-              ncol=2, columnspacing=1.0, handletextpad=0.4, fontsize=9, borderpad=0)
-    cift = lambda q, **s: tuple(Patch(facecolor=acik[bt][q], **s) for bt in (0.95, 0.90))      # light tone 0.95, dark tone 0.90
-    fig.legend([cift(0), cift(1, hatch="////", edgecolor="white"), Line2D([], [], color=METIN, linewidth=1.7)], ["Earlier completion", "From waiting (+ shorter, − longer)", "Net gain in lead time"],
-               handler_map={tuple: HandlerTuple(ndivide=None, pad=0)}, loc="lower center", frameon=False, ncol=3, handlelength=2.0, columnspacing=1.4, handletextpad=0.5)
-    fig.tight_layout(pad=0.4, w_pad=1.4, h_pad=0.9, rect=(0, 0.05, 1, 1))
+    isaretci = lambda bos: Line2D([], [], color=cizgi[0.90], marker="o", linestyle="", markersize=6.4, markerfacecolor="white" if bos else cizgi[0.90], markeredgecolor=cizgi[0.90] if bos else "white", markeredgewidth=1.4 if bos else 0.9)
+    x3.legend([isaretci(False), isaretci(True)], ["Significant", "Not significant"], loc="upper right", bbox_to_anchor=(1.02, 1.03), frameon=False, ncol=2, handlelength=0.9, columnspacing=1.0,
+              handletextpad=0.4, fontsize=9, borderpad=0)
+    oge, ad = keman_anahtari(x1)
+    x1.legend([Patch(facecolor=dolgu[bt], edgecolor=cizgi[bt], linewidth=0.8) for bt in oran] + oge, [f"$β={bt:.2f}$" for bt in oran] + ad, handler_map={tuple: HandlerTuple(ndivide=1)},
+              loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=4, frameon=False, columnspacing=1.8, handletextpad=0.6)
+    cift = lambda ton: tuple(Patch(facecolor=ton[bt], edgecolor="none") for bt in oran)
+    fig.legend([cift(dolgu), cift(bekle), Line2D([], [], color=KOYU_GRI, linewidth=1.5)], ["Earlier completion", "From waiting (+ shorter, − longer)", "Net gain in lead time"],
+               handler_map={tuple: HandlerTuple(ndivide=None, pad=0)}, loc="lower center", ncol=3, frameon=False, handlelength=2.0, columnspacing=1.6, handletextpad=0.6)
+    fig.tight_layout(pad=0.4, w_pad=1.6, h_pad=1.1, rect=(0, 0.045, 1, 1))
     return fig
 
 
+@ferah
 def sekil_6(plt):
     a, b, ea, eb = veri_6()
-    fig, (x1, x2) = plt.subplots(1, 2, figsize=(6.5, 3.0), sharey=True)
-    cubuk = dict(capsize=2.2, elinewidth=0.8, capthick=0.8)
-    for y, renk, cer, kay in (("SIM-R", GRI, "SIM", -0.03), ("SIM-QL", MOR, "SIM", 0.03), ("TA-R", GRI, "TA", -0.03), ("TA-QL", MOR, "TA", 0.03)):
-        x1.errorbar([i + kay for i in range(3)], a[y], yerr=ea[y], color=renk, linewidth=1.6, linestyle=(0, (4, 2)) if cer == "SIM" else "-", marker="s" if cer == "SIM" else "o", markersize=5.5, **cubuk)
-    for y, dy in (("SIM-R", 0), ("SIM-QL", 0)):
-        x1.annotate(y, (2.12, a[y].iloc[2] + dy), ha="left", va="center", fontsize=9.5, color=KOYU[GRI if y.endswith("R") else MOR])
-    x1.annotate("TS-R", (2.12, a["TA-R"].iloc[2] + 1.6), ha="left", va="center", fontsize=9.5, color=KOYU[GRI])
-    x1.annotate("TS-QL", (2.12, a["TA-QL"].iloc[2] - 1.2), ha="left", va="center", fontsize=9.5, color=KOYU[MOR])
+    fig, (x1, x2) = plt.subplots(1, 2, figsize=(6.5, 2.45), sharey=True)
+
+    def cizgi(ax, g, yari, renk, sim, kay):
+        x = np.arange(3) + kay
+        ax.plot(x, g, color=renk, linewidth=1.4, linestyle=(0, (4, 2)) if sim else "-", zorder=3)
+        for u, v, e in zip(x, g, yari):
+            aralikli_nokta(ax, u, v, e, renk, "s" if sim else "o")
+    for y, renk, kay, dy in (("SIM-R", GRI, -0.06, 0), ("SIM-QL", R_QL, 0.06, 0), ("TA-R", GRI, -0.06, 2.0), ("TA-QL", R_QL, 0.06, -1.7)):
+        cizgi(x1, a[y], ea[y], renk, y.startswith("SIM"), kay)
+        x1.annotate(ing(y), (2.2, a[y].iloc[2] + dy), ha="left", va="center", fontsize=9.5, color=koyu(renk))
     x1.set_xticks(range(3), [str(n) for n in a.index])
-    x1.set(xlabel=f"Number of orders, {SIPARIS_EN}", ylabel="Mean RDI", ylim=(-1.2, 42), xlim=(-0.25, 2.75))
+    x1.set(xlabel=f"Number of orders, {SIPARIS_EN}", ylabel="Mean RDI", ylim=(-1.6, 43), xlim=(-0.3, 2.8))
     x1.set_title("(a) Q-learning and scale", loc="left")
     ad = {"SIM": "Simulation", "TA": "Tabu Search"}
-    for p, kay in zip(POLITIKA, (-0.03, 0.03)):
+    for p, kay in zip(POLITIKA, (-0.06, 0.06)):
         for c in ("SIM", "TA"):
-            g, e = b.loc[p][c], eb.loc[p][c]
-            x2.errorbar([i + kay for i in range(3)], g, yerr=e, color=RENK[p], linewidth=1.6, linestyle=(0, (4, 2)) if c == "SIM" else "-", marker="s" if c == "SIM" else "o", markersize=5.5, **cubuk)
-            kay_y = {("SIM", "ODP"): 2.2, ("TA", "FFFAVA"): -0.9, ("TA", "ODP"): 1.9}.get((c, p), 0)
-            x2.annotate(f"{ad[c]},\n{p}", (2.16, g.iloc[2] + kay_y), ha="left", va="center", fontsize=9.5, color=KOYU[RENK[p]], linespacing=0.95, bbox=dict(facecolor="white", edgecolor="none", pad=0.4))
+            g = b.loc[p][c]
+            cizgi(x2, g, eb.loc[p][c], RENK[p], c == "SIM", kay)
+            dy = {("SIM", "ODP"): 2.7, ("TA", "FFFAVA"): -1.2, ("TA", "ODP"): 1.0}.get((c, p), 0)
+            x2.annotate(f"{ad[c]},\n{p}", (2.24, g.iloc[2] + dy), ha="left", va="center", fontsize=9.5, color=koyu(RENK[p]), linespacing=0.95, bbox=dict(facecolor="white", edgecolor="none", pad=0.4), zorder=1)
     x2.set_xticks(range(3), [MOD_EN[m] for m in MOD.values()])
-    x2.set(xlabel="Operational mode", xlim=(-0.25, 3.15))
-    x2.set_title("(b) Framework, policy and mode", loc="left")
+    x2.set(xlabel="Operational mode", xlim=(-0.3, 3.25))
+    x2.set_title("(b) Framework, policy, and mode", loc="left")
     x2.tick_params(labelleft=False)
-    fig.tight_layout(pad=0.4, w_pad=1.2)
+    fig.tight_layout(pad=0.4, w_pad=1.4)
     return fig
 
 
@@ -1036,7 +1075,7 @@ def sekil_s1(plt):
     for ax, (k, x) in zip(eksen.flat, ad.items()):
         g = v[v["etken"] == k]
         ax.axhline(genel, color=GRI, linewidth=0.9, linestyle=(0, (4, 2)), zorder=1)
-        ax.plot(range(len(g)), g["RDI"], color=MAVI, linewidth=1.6, marker="o", markersize=5)
+        ax.plot(range(len(g)), g["RDI"], color=R_ODP, linewidth=1.6, marker="o", markersize=5)
         ax.set_xticks(range(len(g)), [ing_.get(d, f"{d:.2f}" if k == "beta" else str(d)) for d in g["duzey"]])
         ax.tick_params(axis="x", labelsize=8.5)
         ax.set(xlim=(-0.45, len(g) - 0.55), ylim=(0, 24))
@@ -1047,40 +1086,9 @@ def sekil_s1(plt):
     return fig
 
 
-def taramayi_ciz(fig, ara_pt=4.2, kalinlik=0.6):
-    """Converts the hatching to real lines: in SVG, hatching is a <pattern> fill, and Word displays this fill at low resolution. Called after the layout is finished."""
-    from matplotlib.collections import LineCollection
-    from matplotlib.patches import Patch
-
-    def cizgiler(x0, y0, x1, y1, ara):                     # segments of 45-degree lines inside the rectangle; a common grid for all boxes
-        for k in np.arange(np.ceil((y0 - x1) / ara) * ara, y1 - x0, ara):
-            u, v = max(x0, y0 - k), min(x1, y1 - k)
-            if v - u > 0.3:
-                yield [(u, u + k), (v, v + k)]
-    fig.canvas.draw()
-    ters, ara = fig.transFigure.inverted(), ara_pt * fig.dpi / 72
-    for g in fig.legends + [ax.get_legend() for ax in fig.axes if ax.get_legend()]:
-        for p in g.findobj(Patch):                         # also the boxes of the two-tone legends
-            if p.get_hatch():
-                x, y = p.get_x(), p.get_y()
-                p.set_hatch(None)
-                fig.add_artist(LineCollection(list(cizgiler(x, y, x + p.get_width(), y + p.get_height(), ara_pt)), colors=[p.get_edgecolor()], linewidths=kalinlik, zorder=20,
-                                              transform=p.get_data_transform(), clip_on=False))
-    for ax in fig.axes:
-        for p in [p for p in ax.patches if p.get_hatch()]:
-            q = p.get_path().transformed(p.get_transform()).get_extents()
-            k = LineCollection([ters.transform(z) for z in cizgiler(q.x0, q.y0, q.x1, q.y1, ara)], colors=[p.get_edgecolor()], linewidths=kalinlik, zorder=p.get_zorder() + 0.01, capstyle="butt")
-            p.set_hatch(None)
-            ax.add_collection(k, autolim=False)
-            k.set_transform(fig.transFigure)
-            k.set_clip_on(False)
-    return fig
-
-
 def kaydet(plt, fig, no, klasor=SEKIL, uzantilar=("png", "pdf")):
     """png: screen; pdf: vector for the journal; optionally svg: vector for Word."""
     yol = []
-    taramayi_ciz(fig)
     for uz in uzantilar:
         y = os.path.join(klasor, f"sekil{no}.{uz}")
         ek = {"pdf": dict(metadata={"CreationDate": None}), "svg": dict(metadata={"Date": None})}.get(uz, {})
@@ -1482,7 +1490,7 @@ def excel(tablo, ek, yol=SONUC):
     ozet.write(0, 0, "Tables of Section 5, numbers in the text, and data of the graphs", kal)
     ozet.write(1, 0, "Generated by: code/oeaudc/bolum5.py. The values are not rounded; ratios are given as percentages. Source: code/sonuclar/deney/*.csv.")
     satir = [(f"Table {t['no']}", duz(t["ad"]) + ("" if isinstance(t["no"], int) else " Appendix C of the paper." if t["no"][0] == "C" else " Supplementary material; only mentioned in the paper.")) for t in tablo + ek] + [
-        ("Figure 5", "Distribution of RDI per case (box plot): analiz_hucre_RDI.csv"), ("Figure 6", "RDI interactions: method × |N| and framework × policy × mode"),
+        ("Figure 5", "Distribution of RDI per case (violin plot): analiz_hucre_RDI.csv"), ("Figure 6", "RDI interactions: method × |N| and framework × policy × mode"),
         ("Figure 7", f"(a) exact front of the instance {CEPHE_ORNEGI}; (b) average trade-off of TS and TS-A"), ("Figure 8", "(a) gain in lead time from the learning effect; (b) components of the gain; (c) vehicle savings by mode"),
         ("Figure S1", "Main effects: average RDI of the four methods in the analysis of variance, by the levels of eight factors (supplementary material)"),
         ("Numbers in text", "All computed numbers in the text: place, meaning, unrounded value, and source")]
